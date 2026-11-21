@@ -14,11 +14,28 @@ TEXT = (
 
 
 def main() -> None:
+    # Runtime validation (revision pass): the scored text must stay within
+    # the gate — 1 to 280 Unicode code points, not only whitespace.
+    # The text itself is unchanged; this only fails loudly if the gate
+    # would fail, instead of silently writing an invalid entry.
+    if not 1 <= len(TEXT) <= 280:
+        raise SystemExit(
+            f"invalid entry text: {len(TEXT)} code points, must be 1-280"
+        )
+    if not TEXT.strip():
+        raise SystemExit("invalid entry text: blank or only whitespace")
+
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(TEXT + "\n")
+    # Determinism guard: build the exact bytes once, write them, then
+    # re-read and verify the file on disk matches byte for byte.
+    payload = (TEXT + "\n").encode("utf-8")
+    with open(path, "wb") as f:
+        f.write(payload)
+    with open(path, "rb") as f:
+        if f.read() != payload:
+            raise SystemExit("determinism guard failed: entry.txt mismatch")
 
 
 if __name__ == "__main__":
